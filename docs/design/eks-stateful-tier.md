@@ -269,7 +269,7 @@ StatefulSet holding six databases is the coupling the saga exists to avoid.
 - [x] On EKS, the purchase flow completes with three RDS instances behind it.
       Gate 3, 2026-11-23.
 - [ ] `payment`'s RDS instance reboots with `inventory` unaffected and the queue
-      still admitting. Never run.
+      still admitting. Planned, not run: `docs/plans/2026-11-28-payment-rds-failover.md`.
 - [ ] Gate 4b terminates a node hosting `order-service` **and** a former
       Postgres PVC-carrying workload, and the flow survives. Phase (f).
 - [x] No pod holds a database password sourced from a ConfigMap, and on EKS none
