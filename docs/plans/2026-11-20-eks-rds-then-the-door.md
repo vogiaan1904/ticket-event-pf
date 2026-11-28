@@ -75,7 +75,7 @@ passwords: the chart's single password splits per host on EKS, while k3s keeps o
 EKS no ConfigMap or values file holds a password, and `payment-service`'s role is
 refused `inventory`'s secret.
 
-**Built 2026-11-21, not yet run on EKS.** The first two are render assertions in
+**Built 2026-11-23; run on EKS 2026-11-23.** The first two are render assertions in
 `tests/assert-render.sh` (k3s golden unchanged; the chart's password absent from an
 EKS render), each seen to fail under a mutation. The third, on EKS 2026-11-24: a pod
 under `payment-service`'s ServiceAccount read its own secret's name and was refused
@@ -93,7 +93,7 @@ path is checked rather than assumed.
 **Done when** all six databases exist and migrate, and the purchase-flow gate
 passes on EKS with `postgres.enabled: false`.
 
-**Built 2026-11-21, not yet run on EKS.** Each database-backed pod creates its own
+**Built 2026-11-23.** Each database-backed pod creates its own
 database in an `ensure-db` init container; Temporal creates its two. inventory's
 schema path is unchanged: `AutoMigrate` at boot, into a database that now exists
 before it starts.

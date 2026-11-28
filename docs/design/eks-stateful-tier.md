@@ -47,7 +47,7 @@ survives, because nothing irreplaceable is left in the cluster.
 | Decision | Call | Why |
 |---|---|---|
 | EKS lifecycle | Ephemeral, unchanged | No stop switch; sessions stay short |
-| Postgres | **3 RDS Multi-AZ instances** | Splits the failure domain; ~$0.21/hr |
+| Postgres | **3 RDS Multi-AZ instances** | Splits the failure domain; cost below |
 | Instance split | `payment` \| `inventory` \| `shared` | Each split has a stateable reason (below) |
 | Kafka | **Redpanda in-cluster, RF=3** | MSK costs 25–40 min of session time to create and destroy |
 | Redis | **Unchanged, single replica** | Holds waitroom queue state; losing it makes buyers re-queue, not lose money |
@@ -69,11 +69,11 @@ survives, because nothing irreplaceable is left in the cluster.
 > workflow history, polls task queues and updates visibility once per in-flight
 > order, so its database load scales with **concurrent checkouts**, not with
 > traffic generally. Concurrent checkouts are bounded by each event's tickets
-> and by about door speed × the 6m30s checkout lifetime: about 3900 at EKS's unmeasured door of
-> 10 a second ([0025](../decisions/0025-an-event-admits-buyers-only-while-it-has-tickets-for-them.md),
+> and by about door speed × the 6m30s checkout lifetime: about 1600 at EKS's measured door of
+> 4 a second ([admission-sizing](admission-sizing.md), [0025](../decisions/0025-an-event-admits-buyers-only-while-it-has-tickets-for-them.md),
 > [0027](../decisions/0027-an-admitted-buyer-has-five-minutes-to-start-a-checkout.md)).
 > Into the thousands, Temporal becomes the platform's heaviest writer — at which point this grouping, and
-> `db.t4g.micro` at 2 burstable vCPU and 1 GiB, both invert. The split below is
+> `shared`'s `db.t4g.small` at 2 burstable vCPU and 2 GiB, both invert. The split below is
 > sized for failure isolation; re-size it against measured load before any
 > on-sale admitting more than low hundreds concurrently.
 >
@@ -107,17 +107,16 @@ postgres:
 reads `.Values.postgres.hosts.<role>`. `DATABASE_PASSWORD` and the password
 inside `DATABASE_URL` leave the ConfigMap entirely.
 
-> The password is in a **ConfigMap** today (`config.yaml:12`, `:27`, `:97`) —
-> the shape `deploy/Makefile` warns about for the chart's other secrets. Moving
-> to Secrets Manager fixes it as a side effect, and it must be fixed for k3s
-> too, where the value moves into the existing per-service Secret.
+> No ConfigMap holds the password, on any target (phase (a);
+> `tests/assert-render.sh`). On k3s it lives in each service's Secret; on EKS the
+> CSI driver syncs it from Secrets Manager.
 
 **`values-k3s.yaml`** — unchanged. All three hosts default to `postgres`, so it
 renders byte-identical to today. This is the acceptance
 test for the chart phase.
 
-**`values-eks.yaml`** — `postgres.enabled: false`, three hosts set from Terraform
-outputs.
+**`values-eks.yaml`** — `postgres.enabled: false`; the three hosts and password
+ARNs come from Terraform outputs, passed by `deploy/scripts/eks-deploy.sh`.
 
 ## Terraform changes
 
@@ -149,7 +148,7 @@ three instances (**BUILT 2026-11-21**); for phase (c), the
 `aws-secrets-store-csi-driver-provider` EKS add-on with `syncSecret` on, and one IRSA
 role per ServiceAccount (`user-service`, `event-service`, `temporal`,
 `payment-service`, `inventory-service`), each allowed only its host's secret
-(**BUILT 2026-11-21, not yet run on EKS**).
+(**BUILT 2026-11-23; run on EKS 2026-11-23**).
 
 ## Credentials
 
@@ -174,15 +173,15 @@ demonstrating — it is the difference between separation and the appearance of 
 
 ## Migrations
 
-`migrations.yaml:29` hardcodes `-h postgres` in its `wait-postgres`
-initContainer. It takes the per-service host from config instead.
+Each migration Job's `wait-postgres` initContainer waits on its own service's host,
+from config (phase (a); `tests/assert-render.sh`).
 
 RDS creates exactly one database per instance, so the `shared` instance needs
 `ticketbottle_user`, `ticketbottle_event`, `temporal` and `temporal_visibility`
 created explicitly. Temporal's `auto-setup` creates its own two when
 `SKIP_DB_CREATE=false` and it has a superuser. Every other pod that reads a DSN,
 the migration Jobs included, runs an `ensure-db` init container that creates its
-own database if it is missing (**BUILT 2026-11-21, not yet run on EKS**). Per pod,
+own database if it is missing (**BUILT 2026-11-23; run on EKS 2026-11-23**). Per pod,
 not a hook, because a Helm `--wait` install waits for the apps before any
 post-install hook, and inventory's `AutoMigrate` needs its database at boot.
 
@@ -225,7 +224,7 @@ the rest slips.
 | a | Chart toggles + values | **DONE 2026-09-20** — overlays render byte-identical, every DSN served from a Secret, purchase-flow gate green on k3s revision 27 |
 | a2 | Private subnets + `private_nodes` toggle | **DONE 2026-09-19** — Gate 3a green with `private_nodes = true`, nodes on `10.0.11.44` / `10.0.12.233` |
 | b | `modules/rds` ×3 in the private subnets **— DONE 2026-11-21** (endpoints reachable from a pod; inventory resized, 0040) | `terraform apply` in `envs/eks`; three endpoints reachable from a node |
-| c | Secrets Manager + CSI + per-service IRSA **— DONE 2026-11-24** (`payment-service`'s role refused inventory's secret) | No password in any ConfigMap or values file, on every target |
+| c | Secrets Manager + CSI + per-service IRSA **— DONE 2026-11-24** (`payment-service`'s role refused inventory's secret) | On EKS, no password in any ConfigMap or values file; on k3s, none in a ConfigMap |
 | d | Migrations against three endpoints **— DONE 2026-11-23** (six databases; Gate 3 green after clients spoke TLS, [0042](../decisions/0042-eks-postgres-clients-speak-tls-unverified.md)) | All six databases exist and migrate; purchase flow completes on EKS |
 | e | Redpanda RF=3 **— DEFERRED** | Topics report `--replicas 3`; a broker delete loses no event |
 | f | Prefix delegation, then the Gate 4b guard **— DEFERRED** ([0045](../decisions/0045-node-loss-capacity-waits-for-the-gate-that-tests-it.md)) | One node holds every pod; any node terminable except the Redis host; flow survives |
@@ -263,17 +262,22 @@ StatefulSet holding six databases is the coupling the saga exists to avoid.
 
 ## Success criteria
 
-- [ ] `helm template -f values-k3s.yaml` renders byte-identical to the current
-      output.
-- [ ] `make -C deploy k3s-gate2` passes with no RDS in the picture.
-- [ ] On EKS, the purchase flow completes with three RDS instances behind it.
+- [x] `helm template -f values-k3s.yaml` renders byte-identical to the current
+      output. `tests/assert-render.sh`, against the k3s golden.
+- [ ] `make -C deploy k3s-gate2` passes with no RDS in the picture. No run recorded
+      since `d488675`; `k3s-load` ran 371 sagas on 2026-11-28.
+- [x] On EKS, the purchase flow completes with three RDS instances behind it.
+      Gate 3, 2026-11-23.
 - [ ] `payment`'s RDS instance reboots with `inventory` unaffected and the queue
-      still admitting.
+      still admitting. Never run.
 - [ ] Gate 4b terminates a node hosting `order-service` **and** a former
-      Postgres PVC-carrying workload, and the flow survives.
-- [ ] No pod holds a database password sourced from a ConfigMap or a values file.
-- [ ] `terraform destroy` leaves nothing billing: `eks-leak-check.sh` reports every
-      line OK, including the three RDS instances and their subnet group.
+      Postgres PVC-carrying workload, and the flow survives. Phase (f).
+- [x] No pod holds a database password sourced from a ConfigMap, and on EKS none
+      from a values file either (CSI, 2026-11-23). k3s's reaches its Secret from the
+      gitignored `secrets.values.yaml`.
+- [x] `terraform destroy` leaves nothing billing: `eks-leak-check.sh` reports every
+      line OK, including the three RDS instances and their subnet group. Gate 3b,
+      2026-11-24.
 
 ## Non-goals
 
@@ -291,16 +295,11 @@ StatefulSet holding six databases is the coupling the saga exists to avoid.
 
 ## Cost
 
-| Item | Rate | 2-hour session |
-|---|---|---|
-| EKS control plane | $0.10/hr | $0.20 |
-| 2 spot nodes | ~$0.03/hr | $0.06 |
-| 3× db.t4g.micro Multi-AZ | ~$0.21/hr | $0.42 |
-| ALB | ~$0.023/hr | $0.05 |
-| **Total** | | **~$0.73** |
-
-Against ~$0.31/session today. Private subnets add nothing; no NAT gateway is
-created.
+About $0.48 a cluster-hour on spot nodes: $0.45 with `shared` on `db.t4g.small`
+([0039](../decisions/0039-eks-gets-rds-before-its-door-is-measured.md)), plus $0.03
+for inventory's ([0040](../decisions/0040-inventory-rds-is-sized-for-its-pool.md)).
+On-demand nodes add about $0.09 ([0043](../decisions/0043-the-door-sweep-runs-on-on-demand-nodes.md)).
+Private subnets add nothing; no NAT gateway is created.
 
 ## Risks
 
