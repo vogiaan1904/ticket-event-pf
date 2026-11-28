@@ -231,5 +231,5 @@ the records, never the block.
 
 | # | Question | Chose | Instead of | Cost | Status |
 |---|---|---|---|---|---|
-| [0044](0044-measurement-scripts-run-the-temporal-cli-in-their-own-pod.md) | The scripts that read saga histories run the Temporal CLI inside the server's container, and on 2026-11-24 that OOM-killed the server; where does the CLI run? | A `temporal-cli` pod from `temporalio/admin-tools`, created on first use, as `pg.sh` makes `pg-client` | Raising the server's 768Mi memory limit | One more pod while measuring, and an image pull the first time; the CLI's version is pinned apart from the server's and has to be moved with it | proposed |
+| [0044](0044-measurement-scripts-run-the-temporal-cli-in-their-own-pod.md) | The scripts that read saga histories run the Temporal CLI inside the server's container, and on 2026-11-24 that OOM-killed the server; where does the CLI run? | A `temporal-cli` pod from `temporalio/admin-tools`, created on first use, as `pg.sh` makes `pg-client` | Raising the server's 768Mi memory limit | One more pod while measuring, and an image pull the first time; the CLI's version is pinned apart from the server's and has to be moved with it | accepted |
 <!-- decisions:index:end -->

@@ -1,7 +1,8 @@
 # The Temporal CLI runs outside the server
 
-**Status:** built 2026-11-26, not yet verified on k3s. Decided by
-[0044](../decisions/0044-measurement-scripts-run-the-temporal-cli-in-their-own-pod.md).
+**Status:** complete; built 2026-11-26, verified on k3s 2026-11-28 ([results](#results)).
+Decided by [0044](../decisions/0044-measurement-scripts-run-the-temporal-cli-in-their-own-pod.md).
+The run did not reproduce the EKS OOM; its cause is an open question in the register.
 
 **Question it serves:** a finding of the EKS door sweep, not a register row. The
 measurement scripts OOM-killed the Temporal server they read from
@@ -56,3 +57,28 @@ Grep the scripts for `exec deploy/temporal` afterwards: no match.
 
 The server's memory limit stays at 768Mi; it is no longer the measuring tool's
 limit. If the server alone nears it under load, that is a separate finding.
+
+## Results
+
+k3s, 2026-11-28. One `k3s-load` run (3m, 20 buyers), window 05:20:59–05:25:06 UTC,
+read through `tcli` and then through the old in-server exec:
+
+| | `tcli` | old exec |
+|---|---|---|
+| `saga-histories.sh` | 371 sagas | 371 sagas |
+| `purchase-cost.sh` events per saga | `CreateOrder` 21.0, `ConfirmOrder` 17.0, over 371 | same |
+| `confirm-overlap.sh` | at most 3 at once, mean 135ms, 2.03/s | same |
+
+- CLI versions: both `0.0.0-DEV`, built on server 1.27.0 (server's container) and
+  1.27.1 (admin-tools). The identical outputs above are the field comparison task 1 asked for.
+- Temporal's restart count did not move. Its last restart, 05:12:40, before the run,
+  has reason `Unknown`: the box starting, not an OOM.
+- Server working set in 15s samples: 182 → 253 MiB during the load, then +1 MiB while
+  `tcli` listed and dumped 371 sagas, flat at about 261 MiB after. The CLI pod peaked
+  at 14 MiB. Its limit is 256Mi from these numbers.
+- No script matches `exec deploy/temporal`.
+
+**What this does not show:** that the CLI caused the 2026-11-24 OOM. At this scale the
+CLI and its listing cost tens of MiB at 1,224 sagas, not the hundreds that cross
+768Mi; the load alone added 70 MiB for 371. The server's own memory under EKS's load
+was never recorded. Samples 15s apart can miss a spike of a few seconds.

@@ -19,7 +19,7 @@ spec:
       image: $TCLI_IMAGE
       command: [sleep, infinity]
       # An overrun kills the CLI, not the server; pipefail makes it a failed run.
-      resources: { requests: { memory: 64Mi }, limits: { memory: 1Gi } }
+      resources: { requests: { memory: 64Mi }, limits: { memory: 256Mi } }
       env:
         - { name: TEMPORAL_ADDRESS, value: "temporal:7233" }
 EOF

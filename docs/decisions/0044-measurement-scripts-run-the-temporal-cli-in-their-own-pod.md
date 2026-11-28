@@ -1,9 +1,9 @@
 # 0044 — Measurement scripts run the Temporal CLI in their own pod
 
 **Date:** 2026-11-24
-**Status:** proposed
+**Status:** accepted
 **Arc:** measurement-tooling — [plan](../plans/2026-11-24-temporal-cli-outside-the-server.md)
-**Where it lives:** `deploy/scripts/temporal-cli.sh` (to be written); its callers `purchase-cost.sh`, `saga-histories.sh`, `confirm-overlap.sh`
+**Where it lives:** `deploy/scripts/temporal-cli.sh`; its callers `purchase-cost.sh`, `saga-histories.sh`, `confirm-overlap.sh`
 
 | Question | Chose | Instead of | Cost |
 |---|---|---|---|
@@ -49,3 +49,17 @@ With A–C and their costs on the table, A recommended, the architect chose "Laz
   cluster. On k3s it stays until deleted, and holds no volume.
 - The admin-tools tag names both the server version and the CLI version. Moving the
   server's image moves this tag too.
+
+## Outcome
+
+Built in `556463c`: `temporal-cli.sh` and its three callers; no script still execs into
+the server. Verified on k3s 2026-11-28 against one load window
+([results](../plans/2026-11-24-temporal-cli-outside-the-server.md#results)): the same
+371 sagas, history events per saga and confirm overlap through the pod as through the
+old exec, and Temporal's restart count unmoved. The pod is capped at 256Mi from a
+measured peak of 14 MiB.
+
+The run did not show that the CLI caused the 2026-11-24 OOM. The listing added about
+1 MiB to the server and the CLI used 14 MiB, while the load alone added 70 MiB. The
+cause is open in the root `CLAUDE.md` register; the server's working set under the
+next EKS load answers it.
