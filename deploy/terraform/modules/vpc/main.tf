@@ -77,3 +77,43 @@ resource "aws_vpc_endpoint" "s3" {
   )
   tags = merge(var.tags, { Name = "ticketbottle-s3-gw" })
 }
+
+resource "aws_vpc_endpoint" "dynamodb" {
+  vpc_id            = aws_vpc.this.id
+  service_name      = "com.amazonaws.${data.aws_region.current.name}.dynamodb"
+  vpc_endpoint_type = "Gateway"
+  policy            = data.aws_iam_policy_document.dynamodb_endpoint.json
+  route_table_ids = concat(
+    [aws_route_table.public.id],
+    aws_route_table.private[*].id,
+  )
+  tags = merge(var.tags, { Name = "ticketbottle-dynamodb-gw" })
+}
+
+# Invariant: from inside the VPC, only these tables are reachable, whatever the caller's IAM allows.
+data "aws_iam_policy_document" "dynamodb_endpoint" {
+  statement {
+    sid    = "OwnTablesOnly"
+    effect = "Allow"
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    actions = [
+      "dynamodb:GetItem",
+      "dynamodb:PutItem",
+      "dynamodb:UpdateItem",
+      "dynamodb:DeleteItem",
+      "dynamodb:Query",
+      "dynamodb:Scan",
+      "dynamodb:BatchGetItem",
+      "dynamodb:BatchWriteItem",
+      "dynamodb:ConditionCheckItem",
+      "dynamodb:DescribeTable",
+    ]
+    resources = flatten([
+      for arn in var.dynamodb_table_arns : [arn, "${arn}/index/*"]
+    ])
+  }
+}
+

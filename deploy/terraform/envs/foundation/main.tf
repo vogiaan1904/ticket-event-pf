@@ -38,6 +38,7 @@ module "budget" {
 module "vpc" {
   source               = "../../modules/vpc"
   private_subnet_cidrs = var.private_subnet_cidrs
+  dynamodb_table_arns  = [module.dynamodb.table_arn]
   tags                 = local.tags
 }
 
