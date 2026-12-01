@@ -15,7 +15,7 @@ State lives in an S3 backend (`backend "s3" {}`, config passed at `init`). `envs
 | Module | What it creates | Notes |
 |---|---|---|
 | `budget` | One monthly COST budget + Cost Anomaly Detection | **Applied before any compute.** Limit is the *panic ceiling* ($40); notifications at 50% ($20, the real target), 100% actual, and 100% forecast. One budget keeps it inside the free tier. |
-| `vpc` | `10.0.0.0/16`, IGW, **2 public subnets** (`10.0.1.0/24`, `10.0.2.0/24`) in the first two AZs, one public route table | **No NAT gateway** — saves ~$32/mo. Subnets are tagged `kubernetes.io/role/elb=1` so a future EKS ALB controller can discover them. |
+| `vpc` | `10.0.0.0/16`, IGW, **2 public subnets** (`10.0.1.0/24`, `10.0.2.0/24`) in the first two AZs, one public route table, free S3 and DynamoDB gateway endpoints | **No NAT gateway** — saves ~$32/mo. The endpoints: `cost-and-guardrails.md` § NAT gateways. Subnets are tagged `kubernetes.io/role/elb=1` so a future EKS ALB controller can discover them. |
 | `ecr` | 13 repositories under `ticketbottle/*` | `scan_on_push`, MUTABLE tags (a per-branch moving tag *and* `:sha-…`), lifecycle: expire untagged after 3 days, keep last 30 tagged. |
 | `dynamodb` | Table `ticketbottle-orders` | `PAY_PER_REQUEST`, `PK`/`SK`, plus `GSI1` and `GSI2` (both projection `ALL`). Single-table design for `order-svc`. |
 | `iam_ci` | GitHub OIDC provider + role `ticketbottle-github-actions-ecr` | Thumbprint fetched dynamically via the `tls` provider so it survives GitHub cert rotations. Trust policy: `repo:<owner>/<repo>:*` (any branch), `aud=sts.amazonaws.com`. |

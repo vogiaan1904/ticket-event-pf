@@ -232,4 +232,10 @@ the records, never the block.
 | # | Question | Chose | Instead of | Cost | Status |
 |---|---|---|---|---|---|
 | [0044](0044-measurement-scripts-run-the-temporal-cli-in-their-own-pod.md) | The scripts that read saga histories run the Temporal CLI inside the server's container, and on 2026-11-24 that OOM-killed the server; where does the CLI run? | A `temporal-cli` pod from `temporalio/admin-tools`, created on first use, as `pg.sh` makes `pg-client` | Raising the server's 768Mi memory limit | One more pod while measuring, and an image pull the first time; the CLI's version is pinned apart from the server's and has to be moved with it | accepted |
+
+### vpc-endpoints
+
+| # | Question | Chose | Instead of | Cost | Status |
+|---|---|---|---|---|---|
+| [0046](0046-dynamodb-is-reached-through-a-table-scoped-gateway-endpoint.md) | How does traffic from inside the VPC reach DynamoDB, and what may it reach there? | A gateway endpoint on both route tables, whose policy admits only the orders table, its indexes and order-service's ten actions | The public regional endpoint, through the NAT gateway on private nodes and the IGW on public ones | A new table or action needs the IRSA role and the endpoint policy changed together; one missed is `AccessDenied` from inside the VPC while the same call works from a laptop | accepted |
 <!-- decisions:index:end -->

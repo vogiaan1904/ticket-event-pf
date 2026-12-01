@@ -44,7 +44,7 @@ Cost is a **first-class design constraint** here, not an afterthought. The hard 
 
 > **The $32/mo figure is a *standing* cost, and it does not transfer to an ephemeral target.** NAT bills hourly, so a two-hour EKS session pays ~$0.09 plus processing — about **$0.22** all in. `envs/eks` therefore has a `private_nodes` toggle that creates one, **in the EKS env** so `terraform destroy` takes the meter with it. Judge a NAT by how long it stands up, not by its monthly rate. Private *subnets* are free either way: no `0.0.0.0/0` route, no bill.
 
-A free **S3 gateway endpoint** is attached to both route tables. ECR keeps image layers in S3, so the bulk of a pull bypasses the NAT's per-GB charge entirely.
+Two free **gateway endpoints** are attached to both route tables. **S3:** ECR keeps image layers in S3, so the bulk of a pull bypasses the NAT's per-GB charge entirely. **DynamoDB:** order writes skip the NAT, so checkout does not depend on a single-AZ NAT; its policy admits only the orders table ([0046](../../../../docs/decisions/0046-dynamodb-is-reached-through-a-table-scoped-gateway-endpoint.md)). On the public route table neither saves money (S3 and DynamoDB over the IGW are free in-region); it keeps the path the same whichever subnets the nodes sit in.
 
 **3 — Orphaned load balancers (EKS).** An ALB created by the Load Balancer Controller in response to a k8s `Ingress` is *not* in Terraform state and *survives* `terraform destroy`. Delete the k8s objects first; `eks-teardown.sh` does this in order, and `eks-leak-check.sh` proves it.
 

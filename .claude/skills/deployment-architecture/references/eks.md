@@ -107,6 +107,11 @@ The DynamoDB config is **identical to k3s** — both take the chart default, an 
 with no env creds the SDK chain reaches the web-identity step instead of IMDS. This is why
 `config.yaml` renders **no** AWS key env vars — an empty-string one would still win over IMDS.
 
+The network path is the DynamoDB gateway endpoint, not the NAT: it changes routing, not DNS,
+so `order.dynamodbEndpoint` stays empty. Its policy repeats the IRSA role's table and actions;
+a new action needs both, or it fails as `AccessDenied` only from inside the VPC
+([0046](../../../../docs/decisions/0046-dynamodb-is-reached-through-a-table-scoped-gateway-endpoint.md)).
+
 ---
 
 ## Node placement — `private_nodes`
