@@ -3,6 +3,8 @@
 | File | Shows |
 |---|---|
 | `eks-to-be.xml` | The EKS target architecture. Rendered to `assets/eks-arc.png`, which the root `README.md` embeds. Design: `docs/design/eks-stateful-tier.md`. |
+| `aws-k3s.drawio` | The AWS resources of the k3s target: VPC, subnets, route tables and their routes, the box, its SG and instance profile, the shared foundation. Owner: `deploy/terraform/envs/{foundation,k3s}`; the why: `.claude/skills/deployment-architecture`. |
+| `aws-eks.drawio` | The AWS resources of the EKS target: the same VPC with NAT egress, the cluster, node group, RDS ×3, IRSA roles, secrets. Owner: `deploy/terraform/envs/{foundation,eks}`; the why: `.claude/skills/deployment-architecture`. |
 | `waitroom-admission.drawio` | Join, draw, admission and slot release in the waiting room. Owner of the mechanism: `services/waitroom-svc/CLAUDE.md`. |
 | `inventory-reserve.drawio` | `Reserve`'s guarded `UPDATE` and a reservation's states. Owner: `services/inventory-svc/CLAUDE.md`. |
 | `purchase-saga.drawio` | `CreateOrder` and `ConfirmOrder` as a sequence across the services. Owner: `.claude/skills/trace-purchase-flow/SKILL.md`. |
@@ -29,7 +31,7 @@ Two habits follow from that:
 
 ```bash
 drawio -x -f png --scale 1.7 -o ../../assets/eks-arc.png eks-to-be.xml
-for f in waitroom-admission inventory-reserve purchase-saga; do
+for f in aws-k3s aws-eks waitroom-admission inventory-reserve purchase-saga; do
   drawio -x -f png --scale 1.5 -o ../../assets/$f.png $f.drawio
 done
 ```
