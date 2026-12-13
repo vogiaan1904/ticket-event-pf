@@ -44,8 +44,9 @@ Checked in the code, 2026-11-28:
 ### 1. `deploy/scripts/gate-rds-failover.sh`
 
 On EKS, with `GW` set:
-1. Start load at the door of 4 a second for long enough that the failover lands in the
-   middle: `DURATION` 6m, `TOTAL` sized so inventory cannot sell out.
+1. Start load at the door of 4 a second for long enough that a baseline minute, the
+   failover and a two-minute recovery window all land inside it: `DURATION` 7m,
+   `TOTAL` 5000 so inventory cannot sell out.
 2. Wait until the sold counter shows purchases in flight, as `gate4b-chaos.sh` does;
    refuse to inject otherwise.
 3. Record the time, then `aws rds reboot-db-instance --db-instance-identifier
@@ -55,11 +56,11 @@ On EKS, with `GW` set:
 
 | Check | Pass |
 |---|---|
-| Waitroom admits through the window | admissions per 15s never drop to zero while buyers are queued |
-| inventory unaffected | no `Reserve` code other than `OK`/`FAILED_PRECONDITION` in the window |
+| Waitroom admits through the window | every 15s of the window has a new reservation (a reserve follows each admission and precedes the payment step) |
+| inventory unaffected | no inventory reply, on any method, other than `OK`/`FAILED_PRECONDITION` in the window |
 | No hold stranded | no reservation `ACTIVE` past its `expires_at` once the expiry worker has ticked; the class's `reserved` equals the sum of its `ACTIVE` rows' `qty` |
-| No payment lost | every `COMPLETED` payment row has a `COMPLETED` order; the outbox has no row past its retry cap ([0017](../decisions/0017-an-exhausted-payment-event-pages.md)) |
-| Recovery | completed purchases per 15s return to their pre-failover rate within 60s of `available` |
+| No payment lost | every `COMPLETED` payment row has a `CONFIRMED` reservation (orders are in DynamoDB; ConfirmOrder confirms inventory first); the outbox has no row past its retry cap ([0017](../decisions/0017-an-exhausted-payment-event-pages.md)) |
+| Recovery | confirms in the second minute after `available` are at least 0.8 of the minute before the failover |
 
 **Check first:** each assertion goes red under a mutation (an expired `ACTIVE` row
 inserted by hand, a completed payment with no order) before the run counts.

@@ -127,7 +127,7 @@ EKS_VALUES  := $(CHART)/values-eks.yaml
 EKS_CLUSTER := ticketbottle-eks
 REGION      := us-east-1
 
-.PHONY: eks-guard eks-status eks-up eks-kubeconfig eks-bootstrap eks-deploy eks-url eks-gate3 eks-teardown eks-leak-check eks-sweep-orphans eks-down eks-metrics eks-gate4a eks-gate4b
+.PHONY: eks-guard eks-status eks-up eks-kubeconfig eks-bootstrap eks-deploy eks-url eks-gate3 eks-teardown eks-leak-check eks-sweep-orphans eks-down eks-metrics eks-gate4a eks-gate4b eks-gate-rds-failover
 
 eks-guard:         ## Refuse to proceed unless the k3s box is stopped (never both)
 	@state=$$(aws ec2 describe-instances --instance-ids $(K3S_ID) \
@@ -187,6 +187,10 @@ eks-gate4a:        ## Gate 4a — concurrency: no oversell, HPA scales out and b
 eks-gate4b:        ## Gate 4b — terminate a node under load, assert nothing is lost
 	GW=http://$$(kubectl -n $(NS) get ingress app-gateway -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')/api \
 	  ./scripts/gate4b-chaos.sh
+
+eks-gate-rds-failover: ## Fail payment's RDS over under load; needs the Prometheus port-forward on :9090
+	GW=http://$$(kubectl -n $(NS) get ingress app-gateway -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')/api \
+	  ./scripts/gate-rds-failover.sh
 
 # --- Your public IP: the ALB's allowlist ---------------------------------------
 # Only the ALB allowlists an IP; the EKS API is gated by IAM (0041), the k3s box
